@@ -7,8 +7,8 @@
   "launch_handler": {
     "client_mode": "navigate-new"
   },
-  "background_color": "#ffffff",
-  "theme_color": "#0284c7",
+  "background_color": "#f3f4f6",
+  "theme_color": "#f3f4f6",
   "icons": [
     {
       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzAyODRjNyIvPjxwb2x5Z29uIHBvaW50cz0iMTk1LDE1MCAzNzUsMjU2IDE5NSwzNjIiIGZpbGw9IiNmZmZmZmYiLz48L3N2Zz4=",
