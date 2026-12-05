@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f4f6">
   <title>App Runner</title>
-  <link rel="manifest" href="manifest.json?v=13">
+  <link rel="manifest" href="manifest.json?v=14">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
@@ -21,14 +21,14 @@
     .tab b:hover { background: #ef4444; color: #fff; }
     #newTabBtn { background: none; border: none; font-size: 18px; font-weight: bold; color: #374151; cursor: pointer; padding: 4px 10px; border-radius: 6px; }
     #navBar { display: flex; align-items: center; gap: 6px; padding: 8px; background: #ffffff; border-bottom: 1px solid #e5e7eb; }
-    #navBar button { background: #f3f4f6; border: none; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; color: #1f2937; }
+    #navBar button { background: #f3f4f6; border: none; padding: 7px 11px; border-radius: 6px; cursor: pointer; font-size: 13px; color: #1f2937; font-weight: 600; }
     #navBar button:hover { background: #e5e7eb; }
     #urlInput { flex: 1; padding: 8px 14px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 13px; outline: none; }
     #urlInput:focus { border-color: #0284c7; background: #fff; }
     #views { flex: 1; position: relative; background: #fff; overflow: hidden; }
     .page { position: absolute; inset: 0; width: 100%; height: 100%; overflow-y: auto; display: none; background: #fff; }
     .page.active { display: block; }
-    .page iframe { width: 100%; height: 100%; border: none; display: block; }
+    .page iframe, .page video { width: 100%; height: 100%; border: none; display: block; object-fit: contain; background: #000; }
     .res-wrap { max-width: 680px; margin: 0 auto; padding: 24px; }
     .res-item { padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 12px; cursor: pointer; }
     .res-item:hover { background: #f8fafc; border-color: #0284c7; }
@@ -47,9 +47,48 @@
     const titleParam = params.get('title');
     if (titleParam) document.title = titleParam;
     if (browserMode === '1') {
-      document.body.innerHTML = `<div id="browserUI"><div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div><div id="navBar"><button id="homeBtn" title="Início">&#8962;</button><button id="reloadBtn" title="Recarregar">&#8635;</button><input id="urlInput" type="text" placeholder="Pesquisar ou digitar um site e apertar Enter..."></div><div id="views"></div></div>`;
+      document.body.innerHTML = `<div id="browserUI"><div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div><div id="navBar"><button id="homeBtn" title="Início">&#8962;</button><button id="reloadBtn" title="Recarregar">&#8635;</button><input id="urlInput" type="text" placeholder="Pesquisar, digitar site + Enter, ou usar Miracast..."><button id="castBtn" title="Espelhar outra janela/aba dentro desta aba">Miracast</button></div><div id="views"></div></div>`;
       const tabBar = document.getElementById('tabBar'), newTabBtn = document.getElementById('newTabBtn'), urlInput = document.getElementById('urlInput'), views = document.getElementById('views');
       let tabs = [], activeId = null, counter = 0;
+
+      function stopStream(tab) {
+        if (tab.stream) {
+          tab.stream.getTracks().forEach(t => t.stop());
+          tab.stream = null;
+        }
+        if (tab.extWin && !tab.extWin.closed) {
+          tab.extWin.close();
+          tab.extWin = null;
+        }
+      }
+
+      async function startMiracast(tab, targetUrl) {
+        try {
+          stopStream(tab);
+          if (targetUrl) {
+            tab.extWin = window.open(targetUrl, '_blank', 'popup=yes,width=1024,height=720,left=-2000,top=-2000');
+          }
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: 60 },
+            audio: true,
+            preferCurrentTab: false
+          });
+          tab.stream = stream;
+          tab.span.textContent = targetUrl ? targetUrl.replace(/^https?:\/\//, '').split('/')[0] : 'Miracast';
+          tab.page.innerHTML = '';
+          const video = document.createElement('video');
+          video.srcObject = stream;
+          video.autoplay = true;
+          video.playsInline = true;
+          tab.page.appendChild(video);
+          stream.getVideoTracks()[0].onended = () => {
+            stopStream(tab);
+            renderContent(tab, '');
+          };
+        } catch (e) {
+          stopStream(tab);
+        }
+      }
 
       function formatTarget(u) {
         try {
@@ -66,6 +105,7 @@
       }
 
       async function renderContent(tab, raw) {
+        stopStream(tab);
         const q = raw.trim();
         tab.url = q;
         if (!q) {
@@ -126,7 +166,7 @@
         const page = document.createElement('div');
         page.className = 'page';
         views.appendChild(page);
-        const tab = { id, tabEl, span, page, url: initialUrl || '' };
+        const tab = { id, tabEl, span, page, url: initialUrl || '', stream: null, extWin: null };
         tabs.push(tab);
         switchTab(id);
         renderContent(tab, initialUrl || '');
@@ -145,6 +185,7 @@
       function closeTab(id) {
         const idx = tabs.findIndex(t => t.id === id);
         if (idx === -1) return;
+        stopStream(tabs[idx]);
         tabs[idx].tabEl.remove(); tabs[idx].page.remove(); tabs.splice(idx, 1);
         if (tabs.length === 0) createTab('', 'Nova Aba');
         else if (activeId === id) switchTab(tabs[Math.max(0, idx - 1)].id);
@@ -154,6 +195,13 @@
       document.getElementById('homeBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c) { urlInput.value = ''; renderContent(c, ''); } };
       urlInput.onkeydown = (e) => { if (e.key === 'Enter') { const c = tabs.find(t => t.id === activeId); if (c) renderContent(c, urlInput.value); } };
       document.getElementById('reloadBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c) renderContent(c, c.url); };
+      document.getElementById('castBtn').onclick = () => {
+        const c = tabs.find(t => t.id === activeId);
+        if (!c) return;
+        const raw = urlInput.value.trim();
+        const target = raw ? ((raw.startsWith('http:') || raw.startsWith('https:')) ? raw : P + raw) : '';
+        startMiracast(c, target);
+      };
       createTab(urlParam || '', titleParam || 'Nova Aba');
 
     } else if (htmlParam) {
@@ -179,4 +227,3 @@
   </script>
 </body>
 </html>
-
