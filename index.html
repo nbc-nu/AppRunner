@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f4f6">
   <title>App Runner</title>
-  <link rel="manifest" href="manifest.json?v=4">
+  <link rel="manifest" href="manifest.json?v=5">
   <style>
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: system-ui, sans-serif; background: #f3f4f6; color: #18181b; }
-    .box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; gap: 12px; padding: 20px; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
+    .box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; gap: 12px; padding: 20px; background: #ffffff; }
     button { background: #0284c7; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
   </style>
 </head>
@@ -25,17 +25,17 @@
 
     if (urlParam) {
       let target = urlParam.trim();
-      if (!target.startsWith('http://') && !target.startsWith('https://')) {
-        target = 'https://' + target;
+      if (!target.startsWith('http:') && !target.startsWith('https:')) {
+        target = 'https:' + '//' + target;
       }
-      window.location.replace(target);
+      window.location.href = target;
     } else if (htmlParam) {
       document.open();
       document.write(htmlParam);
       document.close();
       if (titleParam) document.title = titleParam;
     } else {
-      document.body.innerHTML = `<div class="box"><h2>App Runner</h2><p style="color:#52525b;max-width:340px">Pronto para abrir sites e páginas HTML diretamente na janela do App.</p><button id="instBtn" style="display:none">Instalar App</button></div>`;
+      document.body.innerHTML = `<div class="box"><h2>BrowserWindow API</h2><p style="color:#52525b;max-width:340px">Install our software to execute your apps on your browser.</p><button id="instBtn" style="display:none">Install</button></div>`;
       let defPrompt;
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
