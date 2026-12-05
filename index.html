@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f4f6">
   <title>App Runner</title>
-  <link rel="manifest" href="manifest.json?v=12">
+  <link rel="manifest" href="manifest.json?v=13">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
@@ -26,9 +26,11 @@
     #urlInput { flex: 1; padding: 8px 14px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 13px; outline: none; }
     #urlInput:focus { border-color: #0284c7; background: #fff; }
     #views { flex: 1; position: relative; background: #fff; overflow: hidden; }
-    .page { position: absolute; inset: 0; width: 100%; height: 100%; overflow-y: auto; display: none; padding: 24px; background: #fff; }
+    .page { position: absolute; inset: 0; width: 100%; height: 100%; overflow-y: auto; display: none; background: #fff; }
     .page.active { display: block; }
-    .res-item { padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 12px; cursor: pointer; transition: background .15s; }
+    .page iframe { width: 100%; height: 100%; border: none; display: block; }
+    .res-wrap { max-width: 680px; margin: 0 auto; padding: 24px; }
+    .res-item { padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 12px; cursor: pointer; }
     .res-item:hover { background: #f8fafc; border-color: #0284c7; }
     .res-title { color: #0284c7; font-weight: 600; font-size: 16px; margin-bottom: 4px; }
     .res-desc { color: #4b5563; font-size: 13px; line-height: 1.4; }
@@ -49,9 +51,18 @@
       const tabBar = document.getElementById('tabBar'), newTabBtn = document.getElementById('newTabBtn'), urlInput = document.getElementById('urlInput'), views = document.getElementById('views');
       let tabs = [], activeId = null, counter = 0;
 
-      function openCleanWin(target) {
-        const w = Math.round(screen.availWidth * 0.85), h = Math.round(screen.availHeight * 0.85);
-        window.open(target, '_blank', `popup=yes,width=${w},height=${h},left=${Math.round((screen.availWidth-w)/2)},top=${Math.round((screen.availHeight-h)/2)}`);
+      function formatTarget(u) {
+        try {
+          const parsed = new URL(u);
+          const h = parsed.hostname.replace(/^www\./, '');
+          if (h.includes('youtube.') && parsed.searchParams.get('v')) return P + 'www.youtube-nocookie.' + 'com/embed/' + parsed.searchParams.get('v');
+          if (h === 'youtu.be') return P + 'www.youtube-nocookie.' + 'com/embed/' + parsed.pathname.slice(1);
+          if (h.includes('turbowarp.') || h.includes('scratch.mit.')) {
+            const m = parsed.pathname.match(/(\d+)/);
+            if (m && m[1]) return P + 'turbowarp.' + 'org/' + m[1] + '/embed';
+          }
+        } catch (e) {}
+        return u;
       }
 
       async function renderContent(tab, raw) {
@@ -59,41 +70,47 @@
         tab.url = q;
         if (!q) {
           tab.span.textContent = 'Nova Aba';
-          tab.page.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;gap:14px"><h2 style="font-size:24px;color:#111827">Pesquisar</h2><input id="centerSearch_${tab.id}" placeholder="Digite o que deseja buscar ou uma URL..." style="width:100%;max-width:460px;padding:12px 18px;border-radius:24px;border:1px solid #d1d5db;font-size:15px;outline:none"></div>`;
+          tab.page.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:85%;gap:14px;padding:20px"><h2 style="font-size:24px;color:#111827">Pesquisar</h2><input id="centerSearch_${tab.id}" placeholder="Digite o que deseja buscar ou um site..." style="width:100%;max-width:460px;padding:12px 18px;border-radius:24px;border:1px solid #d1d5db;font-size:15px;outline:none"></div>`;
           const inp = document.getElementById(`centerSearch_${tab.id}`);
           if (inp) { inp.focus(); inp.onkeydown = e => { if (e.key === 'Enter') { urlInput.value = inp.value; renderContent(tab, inp.value); } }; }
           return;
         }
         const isUrl = (q.startsWith('http:') || q.startsWith('https:') || (q.includes('.') && !q.includes(' ')));
         if (isUrl) {
-          const full = (q.startsWith('http:') || q.startsWith('https:')) ? q : P + q;
+          const full = formatTarget((q.startsWith('http:') || q.startsWith('https:')) ? q : P + q);
           tab.span.textContent = full.replace(/^https?:\/\//, '').split('/')[0];
-          tab.page.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;gap:12px;text-align:center"><h3>${tab.span.textContent}</h3><p style="color:#6b7280;font-size:14px">Site aberto em janela dedicada.</p><button id="reopen_${tab.id}" class="btn">Abrir novamente</button></div>`;
-          document.getElementById(`reopen_${tab.id}`).onclick = () => openCleanWin(full);
-          openCleanWin(full);
+          tab.page.innerHTML = '';
+          const iframe = document.createElement('iframe');
+          iframe.allow = 'autoplay; fullscreen; clipboard-write; encrypted-media';
+          iframe.src = full;
+          tab.page.appendChild(iframe);
           return;
         }
         tab.span.textContent = q;
-        tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><p style="color:#6b7280;margin-bottom:16px">Buscando por <b>${q}</b>...</p></div>`;
+        tab.page.innerHTML = `<div class="res-wrap"><p style="color:#6b7280">Buscando por <b>${q}</b>...</p></div>`;
         try {
           const api = P + 'pt.wikipedia.' + 'org/w/api.php?action=query&list=search&format=json&origin=*&srsearch=' + encodeURIComponent(q);
           const res = await fetch(api);
           const data = await res.json();
           const list = (data.query && data.query.search) || [];
           if (!list.length) {
-            tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><p>Nenhum resultado encontrado para <b>${q}</b>.</p></div>`;
+            tab.page.innerHTML = `<div class="res-wrap"><p>Nenhum resultado encontrado para <b>${q}</b>.</p></div>`;
             return;
           }
           const itemsHtml = list.map(item => {
             const link = P + 'pt.wikipedia.' + 'org/wiki/' + encodeURIComponent(item.title.replace(/ /g, '_'));
             return `<div class="res-item" data-url="${link}"><div class="res-title">${item.title}</div><div class="res-desc">${item.snippet}...</div></div>`;
           }).join('');
-          tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><div style="font-size:12px;color:#6b7280;margin-bottom:14px">Resultados para "${q}"</div>${itemsHtml}</div>`;
+          tab.page.innerHTML = `<div class="res-wrap"><div style="font-size:12px;color:#6b7280;margin-bottom:14px">Resultados para "${q}"</div>${itemsHtml}</div>`;
           tab.page.querySelectorAll('.res-item').forEach(el => {
-            el.onclick = () => openCleanWin(el.getAttribute('data-url'));
+            el.onclick = () => {
+              const target = el.getAttribute('data-url');
+              urlInput.value = target;
+              renderContent(tab, target);
+            };
           });
         } catch (err) {
-          tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto;color:#ef4444">Erro ao buscar: ${err.message}</div>`;
+          tab.page.innerHTML = `<div class="res-wrap" style="color:#ef4444">Erro ao buscar: ${err.message}</div>`;
         }
       }
 
@@ -162,3 +179,4 @@
   </script>
 </body>
 </html>
+
