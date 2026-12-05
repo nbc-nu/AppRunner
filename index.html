@@ -44,3 +44,121 @@
     const browserMode = params.get('browser');
     const titleParam = params.get('title');
     if (titleParam) document.title = titleParam;
+    if (browserMode === '1') {
+      document.body.innerHTML = `<div id="browserUI"><div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div><div id="navBar"><button id="homeBtn" title="Início">&#8962;</button><button id="reloadBtn" title="Recarregar">&#8635;</button><input id="urlInput" type="text" placeholder="Pesquisar ou digitar um site e apertar Enter..."></div><div id="views"></div></div>`;
+      const tabBar = document.getElementById('tabBar'), newTabBtn = document.getElementById('newTabBtn'), urlInput = document.getElementById('urlInput'), views = document.getElementById('views');
+      let tabs = [], activeId = null, counter = 0;
+
+      function openCleanWin(target) {
+        const w = Math.round(screen.availWidth * 0.85), h = Math.round(screen.availHeight * 0.85);
+        window.open(target, '_blank', `popup=yes,width=${w},height=${h},left=${Math.round((screen.availWidth-w)/2)},top=${Math.round((screen.availHeight-h)/2)}`);
+      }
+
+      async function renderContent(tab, raw) {
+        const q = raw.trim();
+        tab.url = q;
+        if (!q) {
+          tab.span.textContent = 'Nova Aba';
+          tab.page.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;gap:14px"><h2 style="font-size:24px;color:#111827">Pesquisar</h2><input id="centerSearch_${tab.id}" placeholder="Digite o que deseja buscar ou uma URL..." style="width:100%;max-width:460px;padding:12px 18px;border-radius:24px;border:1px solid #d1d5db;font-size:15px;outline:none"></div>`;
+          const inp = document.getElementById(`centerSearch_${tab.id}`);
+          if (inp) { inp.focus(); inp.onkeydown = e => { if (e.key === 'Enter') { urlInput.value = inp.value; renderContent(tab, inp.value); } }; }
+          return;
+        }
+        const isUrl = (q.startsWith('http:') || q.startsWith('https:') || (q.includes('.') && !q.includes(' ')));
+        if (isUrl) {
+          const full = (q.startsWith('http:') || q.startsWith('https:')) ? q : P + q;
+          tab.span.textContent = full.replace(/^https?:\/\//, '').split('/')[0];
+          tab.page.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;gap:12px;text-align:center"><h3>${tab.span.textContent}</h3><p style="color:#6b7280;font-size:14px">Site aberto em janela dedicada.</p><button id="reopen_${tab.id}" class="btn">Abrir novamente</button></div>`;
+          document.getElementById(`reopen_${tab.id}`).onclick = () => openCleanWin(full);
+          openCleanWin(full);
+          return;
+        }
+        tab.span.textContent = q;
+        tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><p style="color:#6b7280;margin-bottom:16px">Buscando por <b>${q}</b>...</p></div>`;
+        try {
+          const api = P + 'pt.wikipedia.' + 'org/w/api.php?action=query&list=search&format=json&origin=*&srsearch=' + encodeURIComponent(q);
+          const res = await fetch(api);
+          const data = await res.json();
+          const list = (data.query && data.query.search) || [];
+          if (!list.length) {
+            tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><p>Nenhum resultado encontrado para <b>${q}</b>.</p></div>`;
+            return;
+          }
+          const itemsHtml = list.map(item => {
+            const link = P + 'pt.wikipedia.' + 'org/wiki/' + encodeURIComponent(item.title.replace(/ /g, '_'));
+            return `<div class="res-item" data-url="${link}"><div class="res-title">${item.title}</div><div class="res-desc">${item.snippet}...</div></div>`;
+          }).join('');
+          tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto"><div style="font-size:12px;color:#6b7280;margin-bottom:14px">Resultados para "${q}"</div>${itemsHtml}</div>`;
+          tab.page.querySelectorAll('.res-item').forEach(el => {
+            el.onclick = () => openCleanWin(el.getAttribute('data-url'));
+          });
+        } catch (err) {
+          tab.page.innerHTML = `<div style="max-width:680px;margin:0 auto;color:#ef4444">Erro ao buscar: ${err.message}</div>`;
+        }
+      }
+
+      function createTab(initialUrl, customTitle) {
+        const id = ++counter, tabEl = document.createElement('div');
+        tabEl.className = 'tab';
+        const span = document.createElement('span'); span.textContent = customTitle || 'Nova Aba';
+        const closeB = document.createElement('b'); closeB.innerHTML = '&times;';
+        closeB.onclick = (e) => { e.stopPropagation(); closeTab(id); };
+        tabEl.append(span, closeB);
+        tabEl.onclick = () => switchTab(id);
+        tabBar.insertBefore(tabEl, newTabBtn);
+        const page = document.createElement('div');
+        page.className = 'page';
+        views.appendChild(page);
+        const tab = { id, tabEl, span, page, url: initialUrl || '' };
+        tabs.push(tab);
+        switchTab(id);
+        renderContent(tab, initialUrl || '');
+      }
+
+      function switchTab(id) {
+        activeId = id;
+        tabs.forEach(t => {
+          const act = t.id === id;
+          t.tabEl.classList.toggle('active', act);
+          t.page.classList.toggle('active', act);
+          if (act) urlInput.value = t.url;
+        });
+      }
+
+      function closeTab(id) {
+        const idx = tabs.findIndex(t => t.id === id);
+        if (idx === -1) return;
+        tabs[idx].tabEl.remove(); tabs[idx].page.remove(); tabs.splice(idx, 1);
+        if (tabs.length === 0) createTab('', 'Nova Aba');
+        else if (activeId === id) switchTab(tabs[Math.max(0, idx - 1)].id);
+      }
+
+      newTabBtn.onclick = () => createTab('', 'Nova Aba');
+      document.getElementById('homeBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c) { urlInput.value = ''; renderContent(c, ''); } };
+      urlInput.onkeydown = (e) => { if (e.key === 'Enter') { const c = tabs.find(t => t.id === activeId); if (c) renderContent(c, urlInput.value); } };
+      document.getElementById('reloadBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c) renderContent(c, c.url); };
+      createTab(urlParam || '', titleParam || 'Nova Aba');
+
+    } else if (htmlParam) {
+      const cleanCss = '<style>*{box-sizing:border-box}html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;font-family:system-ui,sans-serif;}::-webkit-scrollbar{display:none!important;}</style>';
+      document.open(); document.write(cleanCss + htmlParam); document.close();
+      if (titleParam) document.title = titleParam;
+
+    } else if (urlParam) {
+      let target = urlParam.trim();
+      if (!target.startsWith('http:') && !target.startsWith('https:')) target = P + target;
+      window.location.href = target;
+
+    } else {
+      document.body.innerHTML = `<div class="box"><h2>App Runner</h2><p style="color:#52525b;max-width:340px">Pronto para executar páginas HTML e sites do TurboWarp.</p><button id="instBtn" class="btn" style="display:none">Instalar App</button><button id="openNavBtn" class="btn-sec">Abrir Modo Navegador</button></div>`;
+      document.getElementById('openNavBtn').onclick = () => { window.location.search = '?browser=1'; };
+      let defPrompt;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault(); defPrompt = e;
+        const btn = document.getElementById('instBtn'); btn.style.display = 'block';
+        btn.onclick = async () => { defPrompt.prompt(); await defPrompt.userChoice; btn.style.display = 'none'; };
+      });
+    }
+  </script>
+</body>
+</html>
