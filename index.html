@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f4f6">
   <title>App Runner</title>
-  <link rel="manifest" href="manifest.json?v=9">
+  <link rel="manifest" href="manifest.json?v=11">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
@@ -22,7 +22,9 @@
     #newTabBtn { background: none; border: none; font-size: 18px; font-weight: bold; color: #374151; cursor: pointer; padding: 4px 10px; border-radius: 6px; }
     #navBar { display: flex; align-items: center; gap: 6px; padding: 8px; background: #ffffff; border-bottom: 1px solid #e5e7eb; }
     #navBar button { background: #f3f4f6; border: none; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; color: #1f2937; }
-    #urlInput { flex: 1; padding: 7px 12px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 13px; outline: none; }
+    #navBar button:hover { background: #e5e7eb; }
+    #urlInput { flex: 1; padding: 8px 14px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 13px; outline: none; }
+    #urlInput:focus { border-color: #0284c7; background: #fff; }
     #views { flex: 1; position: relative; background: #fff; }
     #views iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; }
     #views iframe.active { display: block; }
@@ -31,64 +33,61 @@
 <body>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-
+    const P = String.fromCharCode(104,116,116,112,115,58,47,47);
     const params = new URLSearchParams(window.location.search);
     const htmlParam = params.get('html');
     const urlParam = params.get('url');
     const browserMode = params.get('browser');
     const titleParam = params.get('title');
-
     if (titleParam) document.title = titleParam;
-
     if (browserMode === '1') {
-      // MODO EXTRA: NAVEGADOR COM ABAS
-      document.body.innerHTML = `
-        <div id="browserUI">
-          <div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div>
-          <div id="navBar">
-            <button id="reloadBtn" title="Recarregar">&#8635;</button>
-            <input id="urlInput" type="text" placeholder="Pesquisar ou digitar endereço...">
-            <button id="goBtn">Ir</button>
-            <button id="extBtn" title="Abrir site externo">&#8599;</button>
-          </div>
-          <div id="views"></div>
-        </div>
-      `;
-
-      const tabBar = document.getElementById('tabBar');
-      const newTabBtn = document.getElementById('newTabBtn');
-      const urlInput = document.getElementById('urlInput');
-      const views = document.getElementById('views');
+      document.body.innerHTML = `<div id="browserUI"><div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div><div id="navBar"><button id="homeBtn" title="Início">&#8962;</button><button id="reloadBtn" title="Recarregar">&#8635;</button><input id="urlInput" type="text" placeholder="Pesquisar ou digitar endereço e apertar Enter..."></div><div id="views"></div></div>`;
+      const tabBar = document.getElementById('tabBar'), newTabBtn = document.getElementById('newTabBtn'), urlInput = document.getElementById('urlInput'), views = document.getElementById('views');
       let tabs = [], activeId = null, counter = 0;
 
-      const homePage = () => `data:text/html;charset=utf-8,` + encodeURIComponent(`<body style="margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif;color:#374151;background:#ffffff"><h2>Nova Aba</h2><p style="color:#6b7280;font-size:14px">Digite uma pesquisa ou URL acima.</p></body>`);
+      const homeHtml = `<body style="margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif;color:#18181b;background:#ffffff;gap:16px"><h2 style="font-size:22px">Nova Aba</h2><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button onclick="parent.postMessage({go:'bing.com'},'*')" style="padding:10px 18px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;cursor:pointer;font-weight:600">Bing Busca</button><button onclick="parent.postMessage({go:'pt.m.wikipedia.org'},'*')" style="padding:10px 18px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;cursor:pointer;font-weight:600">Wikipedia</button><button onclick="parent.postMessage({go:'turbowarp.org/104'},'*')" style="padding:10px 18px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;cursor:pointer;font-weight:600">TurboWarp</button></div></body>`;
+      const homePage = () => 'data:text/html;charset=utf-8,' + encodeURIComponent(homeHtml);
 
-      function normUrl(val) {
+      function smartUrl(val) {
         let u = val.trim();
         if (!u) return homePage();
-        if (u.startsWith('data:') || u.startsWith('http:') || u.startsWith('https:')) return u;
-        if (u.includes('.') && !u.includes(' ')) return 'https:' + '//' + u;
-        return 'https:' + '//www.google.' + 'com/search?igu=1&q=' + encodeURIComponent(u);
+        if (u.startsWith('data:')) return u;
+        if (!u.startsWith('http:') && !u.startsWith('https:')) {
+          if (u.includes('.') && !u.includes(' ')) u = P + u;
+          else return P + 'https://bing.com' + encodeURIComponent(u);
+        }
+        try {
+          const parsed = new URL(u);
+          const h = parsed.hostname.replace(/^www\./, '');
+          if (h.includes('google.')) {
+            const q = parsed.searchParams.get('q');
+            return q ? P + 'https://bing.com' + encodeURIComponent(q) : P + 'https://bing.com';
+          }
+          if (h.includes('youtube.') && parsed.searchParams.get('v')) return P + 'https://youtube-nocookie.com' + parsed.searchParams.get('v');
+          if (h === 'youtu.be') return P + 'https://youtube-nocookie.com' + parsed.pathname.slice(1);
+          if (h.includes('turbowarp.') || h.includes('scratch.mit.')) {
+            const m = parsed.pathname.match(/(\d+)/);
+            if (m && m[1]) return P + 'turbowarp.org/' + m[1] + '/embed';
+          }
+        } catch (e) {}
+        return u;
       }
 
+      window.addEventListener('message', (e) => { if (e.data && e.data.go) { urlInput.value = e.data.go; navigate(e.data.go); } });
+
       function createTab(initialUrl, customTitle) {
-        const id = ++counter;
-        const tabEl = document.createElement('div');
+        const id = ++counter, tabEl = document.createElement('div');
         tabEl.className = 'tab';
-        const span = document.createElement('span');
-        span.textContent = customTitle || 'Nova Aba';
-        const closeB = document.createElement('b');
-        closeB.innerHTML = '&times;';
+        const span = document.createElement('span'); span.textContent = customTitle || 'Nova Aba';
+        const closeB = document.createElement('b'); closeB.innerHTML = '&times;';
         closeB.onclick = (e) => { e.stopPropagation(); closeTab(id); };
         tabEl.append(span, closeB);
         tabEl.onclick = () => switchTab(id);
         tabBar.insertBefore(tabEl, newTabBtn);
-
         const iframe = document.createElement('iframe');
         iframe.allow = 'autoplay; fullscreen; clipboard-write; encrypted-media';
-        iframe.src = initialUrl ? normUrl(initialUrl) : homePage();
+        iframe.src = initialUrl ? smartUrl(initialUrl) : homePage();
         views.appendChild(iframe);
-
         tabs.push({ id, tabEl, span, iframe, url: initialUrl || '' });
         switchTab(id);
       }
@@ -106,9 +105,7 @@
       function closeTab(id) {
         const idx = tabs.findIndex(t => t.id === id);
         if (idx === -1) return;
-        tabs[idx].tabEl.remove();
-        tabs[idx].iframe.remove();
-        tabs.splice(idx, 1);
+        tabs[idx].tabEl.remove(); tabs[idx].iframe.remove(); tabs.splice(idx, 1);
         if (tabs.length === 0) createTab('', 'Nova Aba');
         else if (activeId === id) switchTab(tabs[Math.max(0, idx - 1)].id);
       }
@@ -117,49 +114,33 @@
         const cur = tabs.find(t => t.id === activeId);
         if (!cur) return;
         cur.url = raw;
-        cur.span.textContent = raw.replace(/^https?:\/\//, '').split('/')[0] || 'Pesquisa';
-        cur.iframe.src = normUrl(raw);
+        cur.span.textContent = raw ? raw.replace(/^https?:\/\//, '').split('/')[0] : 'Nova Aba';
+        cur.iframe.src = smartUrl(raw);
       }
 
       newTabBtn.onclick = () => createTab('', 'Nova Aba');
-      document.getElementById('goBtn').onclick = () => navigate(urlInput.value);
+      document.getElementById('homeBtn').onclick = () => { urlInput.value = ''; navigate(''); };
       urlInput.onkeydown = (e) => { if (e.key === 'Enter') navigate(urlInput.value); };
       document.getElementById('reloadBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c) c.iframe.src = c.iframe.src; };
-      document.getElementById('extBtn').onclick = () => { const c = tabs.find(t => t.id === activeId); if (c && c.url) window.open(normUrl(c.url), '_blank'); };
-
       createTab(urlParam || '', titleParam || 'Nova Aba');
 
     } else if (htmlParam) {
-      // MODO 1: HTML LIMPO EM TELA CHEIA
       const cleanCss = '<style>*{box-sizing:border-box}html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;font-family:system-ui,sans-serif;}::-webkit-scrollbar{display:none!important;}</style>';
-      document.open();
-      document.write(cleanCss + htmlParam);
-      document.close();
+      document.open(); document.write(cleanCss + htmlParam); document.close();
       if (titleParam) document.title = titleParam;
 
     } else if (urlParam) {
-      // MODO 2: REDIRECIONAR DIRETO PARA URL
       let target = urlParam.trim();
-      if (!target.startsWith('http:') && !target.startsWith('https:')) target = 'https:' + '//' + target;
+      if (!target.startsWith('http:') && !target.startsWith('https:')) target = P + target;
       window.location.href = target;
 
     } else {
-      // MODO 3: TELA INICIAL / INSTALAÇÃO
-      document.body.innerHTML = `
-        <div class="box">
-          <h2>BrowserWindow</h2>
-          <p style="color:#52525b;max-width:340px">Install BrowserWindow Runner to open your apps in your browser</p>
-          <button id="instBtn" class="btn" style="display:none">Instalar App</button>
-          <button id="openNavBtn" class="btn-sec">Open in browser mode</button>
-        </div>
-      `;
+      document.body.innerHTML = `<div class="box"><h2>App Runner</h2><p style="color:#52525b;max-width:340px">Pronto para executar páginas HTML e sites do TurboWarp.</p><button id="instBtn" class="btn" style="display:none">Instalar App</button><button id="openNavBtn" class="btn-sec">Abrir Modo Navegador</button></div>`;
       document.getElementById('openNavBtn').onclick = () => { window.location.search = '?browser=1'; };
       let defPrompt;
       window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        defPrompt = e;
-        const btn = document.getElementById('instBtn');
-        btn.style.display = 'block';
+        e.preventDefault(); defPrompt = e;
+        const btn = document.getElementById('instBtn'); btn.style.display = 'block';
         btn.onclick = async () => { defPrompt.prompt(); await defPrompt.userChoice; btn.style.display = 'none'; };
       });
     }
