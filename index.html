@@ -1,17 +1,31 @@
 <!DOCTYPE html>
-<html lang="pt-BR" style="overflow:hidden;margin:0;padding:0;width:100%;height:100%;">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f4f6">
-  <title>App Runner</title>
-  <link rel="manifest" href="manifest.json?v=7">
+  <meta name="theme-color" content="#e5e7eb">
+  <title>Meu Navegador</title>
+  <link rel="manifest" href="manifest.json?v=8">
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0 !important; padding: 0 !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
-    ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
-    .box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; gap: 12px; padding: 20px; background: #ffffff; }
-    button { background: #0284c7; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #ffffff; color: #18181b; }
+    #browserUI { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+    #tabBar { display: flex; align-items: center; background: #e5e7eb; padding: 6px 8px 0 8px; gap: 4px; overflow-x: auto; user-select: none; }
+    .tab { display: flex; align-items: center; gap: 8px; background: #d1d5db; color: #374151; padding: 7px 12px; border-radius: 8px 8px 0 0; font-size: 13px; max-width: 180px; min-width: 90px; cursor: pointer; }
+    .tab.active { background: #ffffff; color: #111827; font-weight: 600; }
+    .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .tab b { font-size: 14px; padding: 0 4px; border-radius: 4px; color: #6b7280; }
+    .tab b:hover { background: #ef4444; color: #fff; }
+    #newTabBtn { background: none; border: none; font-size: 18px; font-weight: bold; color: #374151; cursor: pointer; padding: 4px 10px; border-radius: 6px; }
+    #newTabBtn:hover { background: #d1d5db; }
+    #navBar { display: flex; align-items: center; gap: 6px; padding: 8px; background: #ffffff; border-bottom: 1px solid #e5e7eb; }
+    #navBar button { background: #f3f4f6; border: none; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; color: #1f2937; }
+    #navBar button:hover { background: #e5e7eb; }
+    #urlInput { flex: 1; padding: 7px 12px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; font-size: 13px; outline: none; }
+    #urlInput:focus { border-color: #0284c7; background: #fff; }
+    #views { flex: 1; position: relative; background: #fff; }
+    #views iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; }
+    #views iframe.active { display: block; }
   </style>
 </head>
 <body>
@@ -21,45 +35,125 @@
     const params = new URLSearchParams(window.location.search);
     const htmlParam = params.get('html');
     const urlParam = params.get('url');
+    const browserMode = params.get('browser');
     const titleParam = params.get('title');
 
     if (titleParam) document.title = titleParam;
 
-    if (urlParam) {
-      let target = urlParam.trim();
-      if (!target.startsWith('http:') && !target.startsWith('https:')) {
-        target = 'https:' + '//' + target;
-      }
-      const w = Math.round(screen.availWidth * 0.8);
-      const h = Math.round(screen.availHeight * 0.85);
-      const x = Math.round((screen.availWidth - w) / 2);
-      const y = Math.round((screen.availHeight - h) / 2);
-      const win = window.open(target, '_blank', `popup=yes,width=${w},height=${h},left=${x},top=${y}`);
-      if (win) {
-        window.close();
-      } else {
-        window.location.replace(target);
-      }
-    } else if (htmlParam) {
+    if (htmlParam && !browserMode) {
       const cleanCss = '<style>*{box-sizing:border-box}html,body{margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important;font-family:system-ui,sans-serif;}::-webkit-scrollbar{display:none!important;}</style>';
       document.open();
       document.write(cleanCss + htmlParam);
       document.close();
-      if (titleParam) document.title = titleParam;
+    } else if (urlParam && !browserMode) {
+      let target = urlParam.trim();
+      if (!target.startsWith('http:') && !target.startsWith('https:')) target = 'https:' + '//' + target;
+      window.location.href = target;
     } else {
-      document.body.innerHTML = `<div class="box"><h2>App Runner</h2><p style="color:#52525b;max-width:340px">Pronto para abrir sites e páginas HTML diretamente na janela do App.</p><button id="instBtn" style="display:none">Instalar App</button></div>`;
+      // MODO NAVEGADOR COM ABAS
+      document.body.innerHTML = `
+        <div id="browserUI">
+          <div id="tabBar"><button id="newTabBtn" title="Nova aba">+</button></div>
+          <div id="navBar">
+            <button id="reloadBtn" title="Recarregar">&#8635;</button>
+            <input id="urlInput" type="text" placeholder="Digite um site (ex: pt.m.wikipedia.org) ou link...">
+            <button id="goBtn">Ir</button>
+            <button id="extBtn" title="Abrir fora se o site bloquear iframe">&#8599;</button>
+            <button id="instBtn" style="display:none;background:#0284c7;color:#fff;font-weight:bold">Instalar</button>
+          </div>
+          <div id="views"></div>
+        </div>
+      `;
+
+      const tabBar = document.getElementById('tabBar');
+      const newTabBtn = document.getElementById('newTabBtn');
+      const urlInput = document.getElementById('urlInput');
+      const views = document.getElementById('views');
+      let tabs = [], activeId = null, counter = 0;
+
+      const homePage = (title) => `data:text/html;charset=utf-8,` + encodeURIComponent(`<body style="margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif;color:#374151;background:#f9fafb"><h2>${title || 'Nova Aba'}</h2><p style="color:#6b7280;font-size:14px">Digite um endereço na barra acima para navegar.</p></body>`);
+
+      function normUrl(val) {
+        let u = val.trim();
+        if (!u) return homePage('Nova Aba');
+        if (u.startsWith('data:') || u.startsWith('http:') || u.startsWith('https:')) return u;
+        if (u.includes('.') && !u.includes(' ')) return 'https:' + '//' + u;
+        return 'https:' + 'https://bing.com' + encodeURIComponent(u);
+      }
+
+      function createTab(initialUrl, customTitle) {
+        const id = ++counter;
+        const tabEl = document.createElement('div');
+        tabEl.className = 'tab';
+        const span = document.createElement('span');
+        span.textContent = customTitle || 'Nova Aba';
+        const closeB = document.createElement('b');
+        closeB.innerHTML = '&times;';
+        closeB.onclick = (e) => { e.stopPropagation(); closeTab(id); };
+        tabEl.append(span, closeB);
+        tabEl.onclick = () => switchTab(id);
+        tabBar.insertBefore(tabEl, newTabBtn);
+
+        const iframe = document.createElement('iframe');
+        iframe.allow = 'autoplay; fullscreen; clipboard-write; encrypted-media';
+        const finalUrl = initialUrl ? normUrl(initialUrl) : homePage('Nova Aba');
+        iframe.src = finalUrl;
+        views.appendChild(iframe);
+
+        tabs.push({ id, tabEl, span, iframe, url: initialUrl || '' });
+        switchTab(id);
+      }
+
+      function switchTab(id) {
+        activeId = id;
+        tabs.forEach(t => {
+          const isAct = t.id === id;
+          t.tabEl.classList.toggle('active', isAct);
+          t.iframe.classList.toggle('active', isAct);
+          if (isAct) urlInput.value = t.url;
+        });
+      }
+
+      function closeTab(id) {
+        const idx = tabs.findIndex(t => t.id === id);
+        if (idx === -1) return;
+        tabs[idx].tabEl.remove();
+        tabs[idx].iframe.remove();
+        tabs.splice(idx, 1);
+        if (tabs.length === 0) createTab('', 'Nova Aba');
+        else if (activeId === id) switchTab(tabs[Math.max(0, idx - 1)].id);
+      }
+
+      function navigate(raw) {
+        const cur = tabs.find(t => t.id === activeId);
+        if (!cur) return;
+        cur.url = raw;
+        cur.span.textContent = raw.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba';
+        cur.iframe.src = normUrl(raw);
+      }
+
+      newTabBtn.onclick = () => createTab('', 'Nova Aba');
+      document.getElementById('goBtn').onclick = () => navigate(urlInput.value);
+      urlInput.onkeydown = (e) => { if (e.key === 'Enter') navigate(urlInput.value); };
+      document.getElementById('reloadBtn').onclick = () => {
+        const cur = tabs.find(t => t.id === activeId);
+        if (cur) cur.iframe.src = cur.iframe.src;
+      };
+      document.getElementById('extBtn').onclick = () => {
+        const cur = tabs.find(t => t.id === activeId);
+        if (cur && cur.url) window.open(normUrl(cur.url), '_blank');
+      };
+
       let defPrompt;
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         defPrompt = e;
         const btn = document.getElementById('instBtn');
         btn.style.display = 'block';
-        btn.onclick = async () => {
-          defPrompt.prompt();
-          await defPrompt.userChoice;
-          defPrompt = null;
-        };
+        btn.onclick = async () => { defPrompt.prompt(); await defPrompt.userChoice; btn.style.display = 'none'; };
       });
+
+      createTab(urlParam || 'https://wikipedia.org', titleParam || 'Início');
     }
   </script>
 </body>
